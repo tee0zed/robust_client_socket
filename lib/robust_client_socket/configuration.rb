@@ -30,7 +30,7 @@ module RobustClientSocket
       configuration.services.each do |service_name, creds|
         next unless creds[:public_key]
 
-        Cipher.fetch(creds.fetch(:cipher, configuration.cipher)).read_public_key(creds[:public_key])
+        BaseCipher.fetch(creds.fetch(:cipher, configuration.cipher)).read_public_key(creds[:public_key])
       rescue SecurityError => e
         raise SecurityError, "Invalid public key for #{service_name}: #{e.message}"
       end

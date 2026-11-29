@@ -2,38 +2,13 @@
 
 require 'openssl'
 require 'base64'
+require_relative 'base_cipher'
 
 module RobustClientSocket
-  class Cipher
-    UnknownCipher = Class.new(SecurityError)
+  class EcdhCipher < BaseCipher
     KEY_LENGTH = 32
-    CIPHERS = []
 
     class << self
-      def ciphers
-        CIPHERS
-      end
-
-      def register_cipher(name)
-        raise ArgumentError, 'cipher name must be a Symbol' unless name.is_a?(Symbol)
-
-        CIPHERS.delete(self)
-        @cipher_name = name
-        CIPHERS << self
-        name
-      end
-
-      def cipher_name
-        @cipher_name
-      end
-
-      def fetch(name)
-        found = ciphers.find { |cipher| cipher.cipher_name == name.to_sym }
-        return found if found
-
-        raise UnknownCipher, "Unknown cipher: #{name}"
-      end
-
       def seal(plaintext, public_key_pem)
         recipient = read_public_key(public_key_pem)
         ephemeral = OpenSSL::PKey.generate_key(self::ALGORITHM)
