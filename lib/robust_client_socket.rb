@@ -2,6 +2,8 @@
 
 require_relative 'version'
 require_relative 'robust_client_socket/configuration'
+require_relative 'robust_client_socket/ciphers/x25519'
+require_relative 'robust_client_socket/ciphers/x448'
 
 module RobustClientSocket
   extend RobustClientSocket::Configuration
@@ -16,7 +18,6 @@ module RobustClientSocket
     require 'base64'
     require 'oj'
 
-    require_relative 'robust_client_socket/token_cipher'
     require_relative 'robust_client_socket/http/httparty_overrides'
     require_relative 'robust_client_socket/http/helpers'
     require_relative 'robust_client_socket/http/client'

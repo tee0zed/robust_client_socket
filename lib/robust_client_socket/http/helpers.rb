@@ -21,7 +21,7 @@ module RobustClientSocket
       end
 
       def encrypted_data(data)
-        TokenCipher.seal(data, public_key, cipher: cipher)
+        Ciphers::Base.fetch(cipher).seal(data, public_key)
       end
 
       def cipher
