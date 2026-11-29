@@ -16,6 +16,7 @@ module RobustClientSocket
     require 'base64'
     require 'oj'
 
+    require_relative 'robust_client_socket/token_cipher'
     require_relative 'robust_client_socket/http/httparty_overrides'
     require_relative 'robust_client_socket/http/helpers'
     require_relative 'robust_client_socket/http/client'

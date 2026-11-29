@@ -19,7 +19,7 @@ RSpec.describe RobustClientSocket::HTTP::HTTPartyOverrides do
 
   describe '.perform_request' do
     before do
-      test_class.credentials = { public_key: OpenSSL::PKey::RSA.new(2048).public_key.to_s }
+      test_class.credentials = { public_key: OpenSSL::PKey.generate_key('X25519').public_to_pem }
       test_class.client_name = 'test_client'
       allow(Time).to receive_message_chain(:now, :utc, :to_i).and_return(12345)
     end

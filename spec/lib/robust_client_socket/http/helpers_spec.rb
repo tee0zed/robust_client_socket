@@ -3,6 +3,7 @@ require 'openssl'
 require 'base64'
 require './lib/version.rb'
 require './lib/robust_client_socket/http/helpers.rb'
+require './lib/robust_client_socket/token_cipher.rb'
 
 RSpec.describe RobustClientSocket::HTTP::Helpers do
   let(:dummy_class) do
@@ -34,8 +35,8 @@ RSpec.describe RobustClientSocket::HTTP::Helpers do
 
     describe '.secure_token' do
       it 'returns the encrypted token' do
-        rsa_key = OpenSSL::PKey::RSA.new(2048)
-        allow(dummy_class).to receive(:public_key).and_return(rsa_key.public_key.to_s)
+        public_key = OpenSSL::PKey.generate_key('X25519').public_to_pem
+        allow(dummy_class).to receive(:public_key).and_return(public_key)
         allow(dummy_class).to receive(:app_token).and_return('app_token')
 
         result = dummy_class.send(:secure_token)
@@ -68,8 +69,8 @@ RSpec.describe RobustClientSocket::HTTP::Helpers do
 
     describe '.encrypted_data' do
       it 'encrypts and base64 encodes data' do
-        rsa_key = OpenSSL::PKey::RSA.new(2048)
-        allow(dummy_class).to receive(:public_key).and_return(rsa_key.public_key.to_s)
+        public_key = OpenSSL::PKey.generate_key('X25519').public_to_pem
+        allow(dummy_class).to receive(:public_key).and_return(public_key)
 
         result = dummy_class.send(:encrypted_data, 'test_data')
         expect(result).to be_a(String)

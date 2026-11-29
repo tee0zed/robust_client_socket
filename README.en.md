@@ -14,7 +14,7 @@ When building microservice communication, the following challenges arise:
 
 - **Lack of authentication**: HTTP requests between services are unprotected
 - **Replay attacks**: Intercepted requests can be reused maliciously
-- **Manual key management**: Complexity of handling RSA keys for each service
+- **Manual key management**: Complexity of handling an X25519 key for each service
 - **Boilerplate code**: Repetitive code for encryption and request sending
 
 ### The Solution
@@ -22,7 +22,7 @@ When building microservice communication, the following challenges arise:
 RobustClientSocket provides:
 
 - **Automatic tokenization**: Each request receives a unique encrypted token
-- **RSA encryption**: Asymmetric encryption with key validation
+- **Token encryption**: X25519 + AES-256-GCM with key validation
 - **Keychain management**: Auto-generation of HTTP clients for each service
 - **Replay attack protection**: Timestamp in every token
 
@@ -41,7 +41,7 @@ RobustClientSocket provides:
 │ RobustClientSocket│     │ RobustServerSocket│
 │                   │     │                   │
 │ 1. Generate token │────>│ 1. Decrypt token  │
-│ 2. RSA encrypt    │     │ 2. Validate       │
+│ 2. Seal token     │     │ 2. Validate       │
 │ 3. Send request   │     │ 3. Check limits   │
 └───────────────────┘     └───────────────────┘
 ```
@@ -49,7 +49,7 @@ RobustClientSocket provides:
 ### Request Flow
 
 1. **Token formation**: `{client_name}_{timestamp}`
-2. **RSA encryption**: Token is encrypted with target service's public key
+2. **Encryption**: Token is sealed to the target service's X25519 public key (ephemeral X25519 + AES-256-GCM)
 3. **Base64 encoding**: For HTTP header transmission
 4. **Request sending**: Request with `Secure-Token` header
 5. **Validation**: Server decrypts and validates the token
@@ -57,9 +57,9 @@ RobustClientSocket provides:
 ### Token Structure
 
 ```
-Base64(RSA_Encrypt("{service_name}_{unix_timestamp}"))
+Base64(ephemeral_public_der || iv || tag || AES-256-GCM("{client_name}_{unix_timestamp_ms}"))
 
-Example: Base64(RSA_Encrypt("core_1704067200"))
+The AES key is HKDF-SHA256 over the X25519 shared secret.
 ```
 
 ## 📋 Table of Contents
@@ -81,10 +81,12 @@ RobustClientSocket provides secure communication between microservices:
 - **Timestamps**: Tokens contain UTC timestamp for replay attack protection
 - **One-time Tokens**: Each request uses a unique token
 
-### 2. RSA Encryption
-- **RSA-2048 Minimum**: Automatic key size validation
-- **PKCS1_OAEP_PADDING**: Secure padding for attack protection
-- **Key Validation**: Public key correctness verification during configuration
+### 2. Token encryption
+- **Scheme**: `c.cipher`, default `:x25519`, `:x448` is built in. A per-service `cipher:` overrides it
+- **X25519 / X448**: a fresh ephemeral key per token; the service keeps one static key pair of the same scheme
+- **AES-256-GCM**: authenticated encryption, a tampered token is rejected
+- **Your own scheme**: `CipherRegistry.register(:name, object)` — an object with `seal` and `read_public_key`
+- **Key validation**: the key must match the scheme. RSA and a private key are rejected
 
 ### 3. TLS/SSL Protection
 - **TLS 1.2+**: Modern encryption protocols
@@ -130,6 +132,10 @@ RobustClientSocket.configure do |c|
   # REQUIRED: Current service (client) name
   # Must match allowed_services on server
   c.client_name = 'core'
+
+  # OPTIONAL: token scheme. Default :x25519, :x448 is built in.
+  # Your own: CipherRegistry.register(:name, object) with seal and read_public_key.
+  c.cipher = :x25519
   
   # OPTIONAL: Header name for token (default: 'Secure-Token')
   c.header_name = 'Secure-Token'
@@ -157,10 +163,9 @@ RobustClientSocket.configure do |c|
     public_key: ENV['CORE_PUBLIC_KEY'],
     ssl_verify: true,
     ciphers: %w[
-      ECDHE-RSA-AES128-GCM-SHA256
-      ECDHE-RSA-AES256-GCM-SHA384
       ECDHE-ECDSA-AES128-GCM-SHA256
       ECDHE-ECDSA-AES256-GCM-SHA384
+      ECDHE-ECDSA-CHACHA20-POLY1305
     ]
   }
 end
@@ -174,7 +179,8 @@ RobustClientSocket.load!
 | Parameter | Type | Required | Default | Description |
 |----------|-----|--------------|---------|----------|
 | `base_uri` | String | ✅ | - | Target service URL |
-| `public_key` | String | ✅ | - | Service RSA public key |
+| `public_key` | String | ✅ | - | Public key of the selected scheme (PEM). Default X25519 |
+| `cipher` | Symbol | ❌ | `:x25519` | Token scheme: `:x25519`, `:x448`, or a registered one |
 | `ssl_verify` | Boolean | ❌ | false | Enable SSL certificate verification |
 | `timeout` | Integer | ❌ | 10 | Request timeout (seconds) |
 | `open_timeout` | Integer | ❌ | 5 | Connection timeout (seconds) |
@@ -182,10 +188,9 @@ RobustClientSocket.load!
 
 **Default cipher suites:**
 ```
-ECDHE-RSA-AES128-GCM-SHA256
-ECDHE-RSA-AES256-GCM-SHA384
 ECDHE-ECDSA-AES128-GCM-SHA256
 ECDHE-ECDSA-AES256-GCM-SHA384
+ECDHE-ECDSA-CHACHA20-POLY1305
 ```
 
 ## 🚀 Usage
@@ -336,8 +341,7 @@ RobustClientSocket::ServiceName.options(path, options = {})
 |-----------|---------|----------|
 | `InsecureConnectionError` | HTTP used in production with `ssl_verify: true` | Use HTTPS |
 | `InvalidCredentialsError` | Missing `base_uri` or `public_key` | Check configuration |
-| `SecurityError` | Key less than 2048 bits or invalid | Use correct RSA-2048+ key |
-| `OpenSSL::PKey::RSAError` | Encryption error | Check public key format |
+| `SecurityError` | Key does not match the scheme, or encryption failed | Pass a public key of the same scheme in PEM |
 | `Timeout::Error` | Timeout exceeded | Increase timeout or check service |
 | `SocketError` | Service unavailable | Check base_uri and network |
 
@@ -401,8 +405,9 @@ RobustClientSocket.configure do |c|
     
     # TLS 1.2+ with secure ciphers
     ciphers: %w[
-      ECDHE-RSA-AES128-GCM-SHA256
-      ECDHE-RSA-AES256-GCM-SHA384
+      ECDHE-ECDSA-AES128-GCM-SHA256
+      ECDHE-ECDSA-AES256-GCM-SHA384
+      ECDHE-ECDSA-CHACHA20-POLY1305
     ]
   }
 end
@@ -464,11 +469,11 @@ RobustServerSocket.load!
 
 **Key Pair Generation:**
 ```bash
-# Generate private key (for Service B)
-openssl genrsa -out service_b_private.pem 2048
+# X25519 private key (for Service B)
+openssl genpkey -algorithm X25519 -out service_b_private.pem
 
-# Generate public key (for Service A)
-openssl rsa -in service_b_private.pem -pubout -out service_b_public.pem
+# Public key (for Service A)
+openssl pkey -in service_b_private.pem -pubout -out service_b_public.pem
 
 # Add to environment variables
 # Service A: SERVICE_B_PUBLIC_KEY=$(cat service_b_public.pem)
