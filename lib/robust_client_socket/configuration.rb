@@ -30,7 +30,7 @@ module RobustClientSocket
       configuration.services.each do |service_name, creds|
         next unless creds[:public_key]
 
-        TokenCipher.read_public_key(creds[:public_key])
+        TokenCipher.read_public_key(creds[:public_key], cipher: creds.fetch(:cipher, configuration.cipher))
       rescue SecurityError => e
         raise SecurityError, "Invalid public key for #{service_name}: #{e.message}"
       end
@@ -39,11 +39,12 @@ module RobustClientSocket
 
   class ConfigStore
     attr_reader :services
-    attr_accessor :client_name, :header_name
+    attr_accessor :client_name, :header_name, :cipher
 
     def initialize
       @services = {}
       @client_name = nil
+      @cipher = :x25519
     end
 
     def method_missing(name, *args) # rubocop:disable Style/MissingRespondToMissing

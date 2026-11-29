@@ -82,9 +82,11 @@ RobustClientSocket provides secure communication between microservices:
 - **One-time Tokens**: Each request uses a unique token
 
 ### 2. Token encryption
-- **X25519**: a fresh ephemeral key per token; the service keeps one static key pair
+- **Scheme**: `c.cipher`, default `:x25519`, `:x448` is built in. A per-service `cipher:` overrides it
+- **X25519 / X448**: a fresh ephemeral key per token; the service keeps one static key pair of the same scheme
 - **AES-256-GCM**: authenticated encryption, a tampered token is rejected
-- **Key validation**: only an X25519 public key is accepted; RSA and a private key are rejected
+- **Your own scheme**: `CipherRegistry.register(:name, object)` — an object with `seal` and `read_public_key`
+- **Key validation**: the key must match the scheme. RSA and a private key are rejected
 
 ### 3. TLS/SSL Protection
 - **TLS 1.2+**: Modern encryption protocols
@@ -130,6 +132,10 @@ RobustClientSocket.configure do |c|
   # REQUIRED: Current service (client) name
   # Must match allowed_services on server
   c.client_name = 'core'
+
+  # OPTIONAL: token scheme. Default :x25519, :x448 is built in.
+  # Your own: CipherRegistry.register(:name, object) with seal and read_public_key.
+  c.cipher = :x25519
   
   # OPTIONAL: Header name for token (default: 'Secure-Token')
   c.header_name = 'Secure-Token'
@@ -173,7 +179,8 @@ RobustClientSocket.load!
 | Parameter | Type | Required | Default | Description |
 |----------|-----|--------------|---------|----------|
 | `base_uri` | String | ✅ | - | Target service URL |
-| `public_key` | String | ✅ | - | Service X25519 public key (PEM) |
+| `public_key` | String | ✅ | - | Public key of the selected scheme (PEM). Default X25519 |
+| `cipher` | Symbol | ❌ | `:x25519` | Token scheme: `:x25519`, `:x448`, or a registered one |
 | `ssl_verify` | Boolean | ❌ | false | Enable SSL certificate verification |
 | `timeout` | Integer | ❌ | 10 | Request timeout (seconds) |
 | `open_timeout` | Integer | ❌ | 5 | Connection timeout (seconds) |
@@ -334,7 +341,7 @@ RobustClientSocket::ServiceName.options(path, options = {})
 |-----------|---------|----------|
 | `InsecureConnectionError` | HTTP used in production with `ssl_verify: true` | Use HTTPS |
 | `InvalidCredentialsError` | Missing `base_uri` or `public_key` | Check configuration |
-| `SecurityError` | Key is not X25519, or encryption failed | Pass an X25519 public key in PEM |
+| `SecurityError` | Key does not match the scheme, or encryption failed | Pass a public key of the same scheme in PEM |
 | `Timeout::Error` | Timeout exceeded | Increase timeout or check service |
 | `SocketError` | Service unavailable | Check base_uri and network |
 

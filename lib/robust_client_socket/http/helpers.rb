@@ -21,7 +21,14 @@ module RobustClientSocket
       end
 
       def encrypted_data(data)
-        TokenCipher.seal(data, public_key)
+        TokenCipher.seal(data, public_key, cipher: cipher)
+      end
+
+      def cipher
+        return credentials[:cipher] if credentials.is_a?(Hash) && credentials.key?(:cipher)
+        return RobustClientSocket.configuration.cipher if RobustClientSocket.respond_to?(:configuration) && RobustClientSocket.configuration
+
+        :x25519
       end
 
       def public_key
