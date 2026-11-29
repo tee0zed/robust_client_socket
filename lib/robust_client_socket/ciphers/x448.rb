@@ -1,13 +1,15 @@
 # frozen_string_literal: true
 
-require_relative 'ecdh_cipher'
+require_relative 'ecdh'
 
 module RobustClientSocket
-  class X448 < EcdhCipher
-    ALGORITHM = 'X448'
-    EPHEMERAL_DER_LENGTH = 68
-    INFO = 'robust-socket-token-v1-x448'
-  end
+  module Ciphers
+    class X448 < Ecdh
+      ALGORITHM = 'X448'
+      EPHEMERAL_DER_LENGTH = 68
+      INFO = 'robust-socket-token-v1-x448'
+    end
 
-  X448.register_cipher :x448
+    X448.register_cipher :x448
+  end
 end
