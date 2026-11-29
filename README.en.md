@@ -85,7 +85,7 @@ RobustClientSocket provides secure communication between microservices:
 - **Scheme**: `c.cipher`, default `:x25519`, `:x448` is built in. A per-service `cipher:` overrides it
 - **X25519 / X448**: a fresh ephemeral key per token; the service keeps one static key pair of the same scheme
 - **AES-256-GCM**: authenticated encryption, a tampered token is rejected
-- **Your own scheme**: `CipherRegistry.register(:name, object)` — an object with `seal` and `read_public_key`
+- **Your own scheme**: a `Cipher` subclass calls `register_cipher :name` and lands in `Cipher.ciphers`
 - **Key validation**: the key must match the scheme. RSA and a private key are rejected
 
 ### 3. TLS/SSL Protection
@@ -134,7 +134,7 @@ RobustClientSocket.configure do |c|
   c.client_name = 'core'
 
   # OPTIONAL: token scheme. Default :x25519, :x448 is built in.
-  # Your own: CipherRegistry.register(:name, object) with seal and read_public_key.
+  # Your own: a Cipher subclass calls register_cipher :name.
   c.cipher = :x25519
   
   # OPTIONAL: Header name for token (default: 'Secure-Token')

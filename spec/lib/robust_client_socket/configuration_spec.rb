@@ -1,6 +1,6 @@
 require 'spec_helper'
 require './lib/robust_client_socket/configuration.rb'
-require './lib/robust_client_socket/token_cipher.rb'
+require './lib/robust_client_socket/ciphers/x25519'
 
 RSpec.describe RobustClientSocket::Configuration do
   let(:dummy_class) { Class.new { extend RobustClientSocket::Configuration } }

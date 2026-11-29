@@ -3,7 +3,7 @@ require 'openssl'
 require 'base64'
 require './lib/version.rb'
 require './lib/robust_client_socket/http/helpers.rb'
-require './lib/robust_client_socket/token_cipher.rb'
+require './lib/robust_client_socket/ciphers/x25519'
 
 RSpec.describe RobustClientSocket::HTTP::Helpers do
   let(:dummy_class) do
