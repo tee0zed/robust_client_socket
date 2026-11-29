@@ -1,5 +1,6 @@
 require 'spec_helper'
 require './lib/robust_client_socket/configuration.rb'
+require './lib/robust_client_socket/token_cipher.rb'
 
 RSpec.describe RobustClientSocket::Configuration do
   let(:dummy_class) { Class.new { extend RobustClientSocket::Configuration } }
@@ -7,7 +8,7 @@ RSpec.describe RobustClientSocket::Configuration do
   before { allow(dummy_class).to receive(:correct_configuration?).and_return(true) }
 
   describe '#configure' do
-    let(:public_key) { OpenSSL::PKey::RSA.generate(2048).public_key.to_pem }
+    let(:public_key) { OpenSSL::PKey.generate_key('X25519').public_to_pem }
 
     it 'yields the configuration object to the block' do
       dummy_class.configure do |config|
@@ -25,8 +26,8 @@ RSpec.describe RobustClientSocket::Configuration do
       expect(dummy_class.configured?).to eq(true)
     end
 
-    context 'with invalid key size' do
-      let(:small_key) { OpenSSL::PKey::RSA.generate(1024).public_key.to_pem }
+    context 'with a non-X25519 key' do
+      let(:small_key) { OpenSSL::PKey::RSA.generate(2048).public_key.to_pem }
 
       it 'raises SecurityError' do
         expect {
@@ -34,13 +35,13 @@ RSpec.describe RobustClientSocket::Configuration do
             config.client_name = 'test'
             config.service = { base_uri: 'https://example.com', public_key: small_key }
           end
-        }.to raise_error(SecurityError, /below minimum/)
+        }.to raise_error(SecurityError, /Invalid public key/)
       end
     end
   end
 
   describe '#configured?' do
-    let(:public_key) { OpenSSL::PKey::RSA.generate(2048).public_key.to_pem }
+    let(:public_key) { OpenSSL::PKey.generate_key('X25519').public_to_pem }
 
     it 'returns false if not configured' do
       expect(dummy_class.configured?).to eq(false)
@@ -56,7 +57,7 @@ RSpec.describe RobustClientSocket::Configuration do
   end
 
   describe '#correct_configuration?' do
-    let(:public_key) { OpenSSL::PKey::RSA.generate(2048).public_key.to_pem }
+    let(:public_key) { OpenSSL::PKey.generate_key('X25519').public_to_pem }
 
     before { allow(dummy_class).to receive(:correct_configuration?).and_call_original }
 

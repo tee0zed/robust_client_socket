@@ -14,7 +14,7 @@ HTTP-клиент для защищённых межсервисных комм�
 
 - **Отсутствие аутентификации**: HTTP-запросы между сервисами не защищены
 - **Replay-атаки**: Перехваченные запросы могут быть повторно использованы
-- **Ручное управление ключами**: Сложность работы с RSA-ключами для каждого сервиса
+- **Ручное управление ключами**: Сложность работы с ключами X25519 для каждого сервиса
 - **Boilerplate код**: Повторяющийся код для шифрования и отправки запросов
 
 ### Решение
@@ -22,7 +22,7 @@ HTTP-клиент для защищённых межсервисных комм�
 RobustClientSocket предоставляет:
 
 - **Автоматическую токенизацию**: Каждый запрос получает уникальный зашифрованный токен
-- **RSA-шифрование**: Асимметричное шифрование с валидацией ключей
+- **Шифрование токена**: X25519 + AES-256-GCM с проверкой ключа
 - **Keychain управление**: Автогенерация HTTP-клиентов для каждого сервиса
 - **Защиту от replay-атак**: Timestamp в каждом токене
 
@@ -41,7 +41,7 @@ RobustClientSocket предоставляет:
 │ RobustClientSocket│     │ RobustServerSocket│
 │                   │     │                   │
 │ 1. Generate token │────>│ 1. Decrypt token  │
-│ 2. RSA encrypt    │     │ 2. Validate       │
+│ 2. Seal token     │     │ 2. Validate       │
 │ 3. Send request   │     │ 3. Check limits   │
 └───────────────────┘     └───────────────────┘
 ```
@@ -49,7 +49,7 @@ RobustClientSocket предоставляет:
 ### Поток запроса
 
 1. **Формирование токена**: `{client_name}_{timestamp}`
-2. **RSA-шифрование**: Токен шифруется публичным ключом целевого сервиса
+2. **Шифрование**: Токен запечатывается публичным ключом X25519 целевого сервиса (эфемерный X25519 + AES-256-GCM)
 3. **Base64 кодирование**: Для передачи в HTTP-заголовке
 4. **Отправка**: Запрос в заголовке
 5. **Валидация**: Сервер расшифровывает и проверяет токен
@@ -57,9 +57,9 @@ RobustClientSocket предоставляет:
 ### Структура токена
 
 ```
-Base64(RSA_Encrypt("{service_name}_{unix_timestamp}"))
+Base64(ephemeral_public_der || iv || tag || AES-256-GCM("{client_name}_{unix_timestamp_ms}"))
 
-Пример: Base64(RSA_Encrypt("core_1704067200"))
+Ключ AES берётся через HKDF-SHA256 из X25519 shared secret.
 ```
 
 ## 📋 Содержание
@@ -81,10 +81,10 @@ RobustClientSocket обеспечивает защищённую коммуни�
 - **Временные метки**: Токены содержат UTC timestamp для защиты от replay attacks
 - **Одноразовые токены**: Каждый запрос использует уникальный токен
 
-### 2. RSA шифрование
-- **RSA-2048 минимум**: Автоматическая валидация размера ключа
-- **PKCS1_OAEP_PADDING**: Безопасный padding для защиты от атак
-- **Валидация ключей**: Проверка корректности публичных ключей при конфигурации
+### 2. Шифрование токена
+- **X25519**: эфемерный ключ на каждый токен, сервер хранит только статическую пару
+- **AES-256-GCM**: аутентифицированное шифрование, подмена токена отвергается
+- **Валидация ключей**: принимается только публичный ключ X25519, RSA и приватный ключ отвергаются
 
 ### 3. TLS/SSL защита
 - **TLS 1.2+**: Современные протоколы шифрования
@@ -157,10 +157,9 @@ RobustClientSocket.configure do |c|
     public_key: ENV['CORE_PUBLIC_KEY'],
     ssl_verify: true,
     ciphers: %w[
-      ECDHE-RSA-AES128-GCM-SHA256
-      ECDHE-RSA-AES256-GCM-SHA384
       ECDHE-ECDSA-AES128-GCM-SHA256
       ECDHE-ECDSA-AES256-GCM-SHA384
+      ECDHE-ECDSA-CHACHA20-POLY1305
     ]
   }
 end
@@ -174,7 +173,7 @@ RobustClientSocket.load!
 | Параметр | Тип | Обязательный | Default | Описание |
 |----------|-----|--------------|---------|----------|
 | `base_uri` | String | ✅ | - | URL целевого сервиса |
-| `public_key` | String | ✅ | - | Публичный RSA ключ сервиса |
+| `public_key` | String | ✅ | - | Публичный ключ X25519 сервиса (PEM) |
 | `ssl_verify` | Boolean | ❌ | false | Включить проверку SSL сертификатов |
 | `timeout` | Integer | ❌ | 10 | Таймаут запроса (секунды) |
 | `open_timeout` | Integer | ❌ | 5 | Таймаут подключения (секунды) |
@@ -182,10 +181,9 @@ RobustClientSocket.load!
 
 **Default cipher suites:**
 ```
-ECDHE-RSA-AES128-GCM-SHA256
-ECDHE-RSA-AES256-GCM-SHA384
 ECDHE-ECDSA-AES128-GCM-SHA256
 ECDHE-ECDSA-AES256-GCM-SHA384
+ECDHE-ECDSA-CHACHA20-POLY1305
 ```
 
 ## 🚀 Использование
@@ -336,8 +334,7 @@ RobustClientSocket::ServiceName.options(path, options = {})
 |-----------|---------|----------|
 | `InsecureConnectionError` | HTTP используется в production с `ssl_verify: true` | Используйте HTTPS |
 | `InvalidCredentialsError` | Отсутствуют `base_uri` или `public_key` | Проверьте конфигурацию |
-| `SecurityError` | Ключ меньше 2048 бит или невалиден | Используйте корректный RSA-2048+ ключ |
-| `OpenSSL::PKey::RSAError` | Ошибка шифрования | Проверьте формат публичного ключа |
+| `SecurityError` | Ключ не X25519 или шифрование не удалось | Передайте публичный ключ X25519 в PEM |
 | `Timeout::Error` | Превышен таймаут | Увеличьте timeout или проверьте сервис |
 | `SocketError` | Сервис недоступен | Проверьте base_uri и сеть |
 
@@ -401,8 +398,9 @@ RobustClientSocket.configure do |c|
     
     # TLS 1.2+ с безопасными ciphers
     ciphers: %w[
-      ECDHE-RSA-AES128-GCM-SHA256
-      ECDHE-RSA-AES256-GCM-SHA384
+      ECDHE-ECDSA-AES128-GCM-SHA256
+      ECDHE-ECDSA-AES256-GCM-SHA384
+      ECDHE-ECDSA-CHACHA20-POLY1305
     ]
   }
 end
@@ -464,11 +462,11 @@ RobustServerSocket.load!
 
 **Генерация пары ключей:**
 ```bash
-# Генерация приватного ключа (для Service B)
-openssl genrsa -out service_b_private.pem 2048
+# Приватный ключ X25519 (для Service B)
+openssl genpkey -algorithm X25519 -out service_b_private.pem
 
-# Генерация публичного ключа (для Service A)
-openssl rsa -in service_b_private.pem -pubout -out service_b_public.pem
+# Публичный ключ (для Service A)
+openssl pkey -in service_b_private.pem -pubout -out service_b_public.pem
 
 # Добавить в переменные окружения
 # Service A: SERVICE_B_PUBLIC_KEY=$(cat service_b_public.pem)

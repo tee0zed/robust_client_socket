@@ -20,6 +20,7 @@ Gem::Specification.new do |spec|
     end
   end
   spec.require_paths = %w[lib]
+  spec.add_dependency 'base64'
   spec.add_dependency 'oj'
   spec.add_dependency 'httparty'
   spec.add_dependency 'rspec'

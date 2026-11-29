@@ -1,7 +1,5 @@
 module RobustClientSocket
   module Configuration
-    MIN_KEY_SIZE = 2048
-
     attr_reader :configuration, :configured
 
     def configure
@@ -32,16 +30,8 @@ module RobustClientSocket
       configuration.services.each do |service_name, creds|
         next unless creds[:public_key]
 
-        key = OpenSSL::PKey::RSA.new(creds[:public_key])
-        key_bits = key.n.num_bits
-
-        if key_bits < MIN_KEY_SIZE
-          raise SecurityError,
-            "RSA key size for #{service_name} (#{key_bits} bits) below minimum (#{MIN_KEY_SIZE} bits)"
-        end
-
-        raise SecurityError, "Invalid public key for #{service_name}" unless key.public?
-      rescue OpenSSL::PKey::RSAError => e
+        TokenCipher.read_public_key(creds[:public_key])
+      rescue SecurityError => e
         raise SecurityError, "Invalid public key for #{service_name}: #{e.message}"
       end
     end

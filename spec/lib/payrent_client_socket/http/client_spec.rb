@@ -9,7 +9,7 @@ RSpec.describe RobustClientSocket::HTTP::Client do
   let(:credentials) do
     {
       base_uri: 'https://example.com',
-      public_key: OpenSSL::PKey::RSA.new(2048).public_key.to_s
+      public_key: OpenSSL::PKey.generate_key('X25519').public_to_pem
     }
   end
   let(:client_name) { 'test_client' }

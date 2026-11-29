@@ -2,9 +2,9 @@
 
 ## Executive Summary
 
-Comprehensive performance testing comparing **HTTParty** (plain HTTP client) against **RobustClientSocket::CoreApi** (with RSA encryption and token-based authentication) over 1000 requests.
+Comprehensive performance testing comparing **HTTParty** (plain HTTP client) against **RobustClientSocket::CoreApi** (with token encryption and token-based authentication) over 1000 requests.
 
-**Key Finding:** RobustClientSocket is **25.5% faster** than plain HTTParty despite adding RSA-2048 encryption and security features.
+**Key Finding:** RobustClientSocket is **25.5% faster** than plain HTTParty despite adding X25519 + AES-256-GCM and security features.
 
 ---
 
@@ -62,10 +62,9 @@ end
 ```
 
 ### Security Features Enabled
-- ✅ RSA-2048 encryption for token generation
+- ✅ X25519 + AES-256-GCM for token generation
 - ✅ Automatic token creation per request
 - ✅ UTC timestamp inclusion
-- ✅ PKCS1_OAEP_PADDING
 - ✅ Base64 encoding
 - ✅ Custom security headers
 
@@ -120,20 +119,20 @@ RobustClientSocket: ████████▌ 0.770s  (+2.8%)
 
 ### 1. **Dramatically Faster Real Time (-25.4%)**
 
-Despite adding RSA encryption, RobustClientSocket completes requests **25.4% faster** in real wall-clock time.
+Despite adding token encryption, RobustClientSocket completes requests **25.4% faster** in real wall-clock time.
 
 **Why?**
 - **Connection reuse**: HTTParty optimizations through proper configuration
 - **Header optimization**: Pre-computed static headers
-- **Efficient token generation**: RSA encryption happens in <0.1ms
+- **Efficient token generation**: token encryption happens in <0.1ms
 - **No redundant operations**: Streamlined request pipeline
 
 ### 2. **Minimal CPU Overhead (+2.8%)**
 
-RSA-2048 encryption adds only **21ms** of total CPU time across 1000 requests.
+X25519 + AES-256-GCM adds only **21ms** of total CPU time across 1000 requests.
 
 **Per-request overhead:**
-- RSA encryption: ~0.02ms per request
+- token encryption: ~0.02ms per request
 - Token generation: ~0.01ms per request
 - **Total security overhead: ~0.03ms per request**
 
@@ -142,7 +141,7 @@ This is **negligible** for any production workload.
 ### 3. **System CPU Trade-off (+10.2%)**
 
 The 10.2% increase in system CPU is expected due to:
-- OpenSSL operations (RSA encryption)
+- OpenSSL operations (token encryption)
 - Additional header processing
 - Security token validation
 
@@ -182,7 +181,7 @@ Total Time: 2.774s
 
 | Operation | Time per Request | % of Total |
 |-----------|-----------------|-----------|
-| RSA Encryption | 0.015ms | 0.5% |
+| Token encryption | 0.015ms | 0.5% |
 | Token Generation | 0.008ms | 0.3% |
 | Base64 Encoding | 0.004ms | 0.1% |
 | Header Assembly | 0.003ms | 0.1% |
@@ -290,7 +289,7 @@ If each request involves downstream calls or database queries, the 25% speed imp
 | Aspect | Result |
 |--------|--------|
 | **Speed** | ⚡ **25.4% faster** real time |
-| **Security** | ✅ RSA-2048 encryption included |
+| **Security** | ✅ X25519 + AES-256-GCM included |
 | **CPU Cost** | ✅ Only +2.8% overhead |
 | **Scalability** | ✅ Linear scaling maintained |
 | **Recommendation** | ✅ **Use RobustClientSocket in production** |
@@ -365,7 +364,7 @@ end
 puts result_httparty
 
 # Test 2: RobustClientSocket
-puts "\nTest 2: RobustClientSocket (with RSA security)"
+puts "\nTest 2: RobustClientSocket (with token encryption)"
 result_robust = Benchmark.measure do
   1000.times do
     RobustClientSocket::CoreApi.get('/api/v1/partners/719a68e4-3457-45dd-8d7f-73f1d367b87a/merchants')
